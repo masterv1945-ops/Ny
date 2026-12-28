@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>آپلود کفتر</title>
+<style>
+:root{--bg:#eef2f5;--card:#fff;--ink:#14212e;--mut:#5b6b7a;--line:#c9d4de;--go:#0b6e99;--ok:#13795b;--bad:#b3261e;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#101a24;--card:#172431;--ink:#e8eef4;--mut:#9db0c1;--line:#2d4155;--go:#2b9ccb;--ok:#4cc29a;--bad:#ff8a80;color-scheme:dark}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 Tahoma,sans-serif;padding:16px}
+main{max-width:520px;margin:auto}h1{font-size:22px;margin:4px 0 14px}
+input{width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:inherit;direction:ltr}
+#drop{display:block;margin:12px 0;padding:34px 12px;text-align:center;border:2px dashed var(--go);border-radius:14px;background:var(--card);cursor:pointer}
+#drop.on{background:var(--bg);border-style:solid}
+ul{list-style:none;padding:0;margin:0}li{display:flex;gap:8px;align-items:center;margin:6px 0}li span{color:var(--mut);white-space:nowrap;font-size:13px}
+button{font:inherit;border:0;border-radius:10px;padding:12px;cursor:pointer}
+#go{width:100%;background:var(--go);color:#fff;font-weight:700;margin-top:10px}#go:disabled{opacity:.45;cursor:default}
+li button{background:transparent;color:var(--bad);padding:4px 8px}
+#msg{margin-top:12px;white-space:pre-wrap}.ok{color:var(--ok)}.bad{color:var(--bad)}a{color:var(--go)}
+details{margin:8px 0;color:var(--mut);font-size:14px}
+</style>
+</head>
+<body>
+<main>
+<h1>آپلود به کفتر 🕊️</h1>
+<input id="tok" type="password" placeholder="توکن گیت‌هاب (github_pat_...)" autocomplete="off">
+<details><summary>توکن رو از کجا بیارم؟ (فقط بار اول)</summary>
+<p><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">این صفحه</a> رو باز کن. Repository access رو روی Only select repositories بذار و kaftare-kakol-be-sar رو انتخاب کن. توی Permissions، گزینهٔ Contents رو Read and write کن. Generate رو بزن و توکن رو اینجا بچسبون.</p>
+<p>توکن روی همین دستگاه می‌مونه و فقط به api.github.com فرستاده می‌شه. توی چت یا برای کسی نفرستش.</p>
+<button id="forget" type="button">پاک کردن توکن</button></details>
+<label id="drop">فایل‌ها رو اینجا بنداز یا بزن برای انتخاب<input id="pick" type="file" multiple hidden></label>
+<ul id="list"></ul>
+<button id="go" disabled>آپلود روی سایت</button>
+<div id="msg" role="status"></div>
+</main>
+<script>
+const REPO='masterv1945-ops/kaftare-kakol-be-sar',BRANCH='main';
+const $=id=>document.getElementById(id);let files=[],busy=false;
+const store={get(){try{return localStorage.getItem('kk_tok')||''}catch(e){return''}},set(v){try{localStorage.setItem('kk_tok',v)}catch(e){}}};
+$('tok').value=store.get();
+const say=(t,c)=>{$('msg').className=c||'';$('msg').textContent=t};
+const clean=n=>n.replace(/\s*\(\d+\)(?=\.[^.]+$)/,'');
+function draw(){$('list').textContent='';files.forEach((f,i)=>{const li=document.createElement('li'),inp=document.createElement('input'),sz=document.createElement('span'),x=document.createElement('button');
+ inp.value=f.path;inp.oninput=()=>f.path=inp.value.trim();sz.textContent=Math.ceil(f.file.size/1024)+' KB';x.textContent='حذف';x.onclick=()=>{files.splice(i,1);draw()};li.append(inp,sz,x);$('list').append(li)});$('go').disabled=busy||!files.length}
+function add(list){for(const file of list){const path=clean(file.name);files=files.filter(f=>f.path!==path);files.push({file,path})}say('');draw()}
+$('pick').onchange=e=>{add(e.target.files);e.target.value=''};
+['dragover','dragenter'].forEach(t=>addEventListener(t,e=>{e.preventDefault();$('drop').classList.add('on')}));
+['dragleave','drop'].forEach(t=>addEventListener(t,e=>{e.preventDefault();$('drop').classList.remove('on')}));
+addEventListener('drop',e=>add(e.dataTransfer.files));
+$('forget').onclick=()=>{store.set('');$('tok').value='';say('توکن پاک شد.')};
+async function api(path,body,method){const r=await fetch('https://api.github.com/repos/'+REPO+path,{method:method||(body?'POST':'GET'),cache:'no-store',headers:{Authorization:'Bearer '+$('tok').value.trim(),Accept:'application/vnd.github+json'},body:body?JSON.stringify(body):undefined});
+ const j=await r.json().catch(()=>({}));if(!r.ok)throw{status:r.status,message:j.message||''};return j}
+const b64=f=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result.split(',')[1]||'');r.onerror=no;r.readAsDataURL(f)});
+$('go').onclick=async()=>{
+ if(!$('tok').value.trim())return say('اول توکن رو وارد کن.','bad');
+ if(files.some(f=>!f.path))return say('اسم یکی از فایل‌ها خالیه.','bad');
+ if(!confirm('این فایل‌ها روی سایت جایگزین می‌شن:\n'+files.map(f=>f.path).join('\n')))return;
+ busy=true;draw();
+ try{
+  store.set($('tok').value.trim());
+  const tree=[];for(const f of files){say('در حال آپلود '+f.path+' ...');const blob=await api('/git/blobs',{content:await b64(f.file),encoding:'base64'});tree.push({path:f.path,mode:'100644',type:'blob',sha:blob.sha})}
+  say('در حال ثبت تغییرات ...');
+  const ref=await api('/git/ref/heads/'+BRANCH),head=await api('/git/commits/'+ref.object.sha);
+  const nt=await api('/git/trees',{base_tree:head.tree.sha,tree});
+  if(nt.sha===head.tree.sha){say('این فایل‌ها با نسخهٔ روی سایت یکی هستن، چیزی عوض نشد.','ok')}
+  else{const c=await api('/git/commits',{message:'upload: '+files.map(f=>f.path).join(', '),tree:nt.sha,parents:[ref.object.sha]});
+   await api('/git/refs/heads/'+BRANCH,{sha:c.sha},'PATCH');
+   say('آپلود شد ✅ یکی دو دقیقه صبر کن، بعد اپ رو ببند و باز کن.','ok');files=[]}
+ }catch(e){
+  const why={401:'توکن اشتباه یا منقضی شده.',403:'توکن اجازهٔ نوشتن نداره. Contents باید Read and write باشه.',404:'توکن به این ریپو دسترسی نداره.',422:'ریپو همین الان تغییر کرد. دوباره بزن.'}[e.status];
+  say('آپلود نشد. '+(why||'اینترنت یا فیلترشکن رو چک کن.')+(e.status?'\n'+e.status+' '+e.message:''),'bad');
+ }
+ busy=false;draw();
+};
+</script>
+</body>
+</html>
